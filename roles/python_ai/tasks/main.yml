@@ -109,20 +109,30 @@
     executable: /bin/bash
     creates: "{{ dev_home }}/dev/ai-sandbox/.venv"
 
-- name: Install AI Python packages into project venv
+- name: Check AI package marker and PyTorch import
   become: true
   become_user: "{{ dev_user }}"
   ansible.builtin.shell: |
-    export PYENV_ROOT="{{ dev_home }}/.pyenv"
-    export PATH="$PYENV_ROOT/bin:{{ dev_home }}/.local/bin:$PATH"
-    eval "$(pyenv init - bash)"
-    cd "{{ dev_home }}/dev/ai-sandbox"
+    test -f .venv/.ai-packages-installed && .venv/bin/python -c 'import torch'
+  args:
+    chdir: "{{ dev_home }}/dev/ai-sandbox"
+  register: python_ai_packages
+  changed_when: false
+  failed_when: false
 
-    uv pip install \
+- name: Install AI Python packages into project venv
+  become: true
+  become_user: "{{ dev_user }}"
+  when: python_ai_packages.rc != 0
+  ansible.builtin.shell: |
+    set -e
+    export PATH="{{ dev_home }}/.local/bin:$PATH"
+
+    uv pip install --python .venv/bin/python \
       torch torchvision torchaudio \
       --index-url https://download.pytorch.org/whl/cu128
 
-    uv pip install \
+    uv pip install --python .venv/bin/python \
       ultralytics \
       scikit-learn \
       opencv-python \
@@ -132,10 +142,11 @@
       jupyterlab \
       ipykernel
 
-    touch "{{ dev_home }}/dev/ai-sandbox/.venv/.ai-packages-installed"
+    .venv/bin/python -c 'import torch'
+    touch .venv/.ai-packages-installed
   args:
     executable: /bin/bash
-    creates: "{{ dev_home }}/dev/ai-sandbox/.venv/.ai-packages-installed"
+    chdir: "{{ dev_home }}/dev/ai-sandbox"
 
 - name: Validate GPU is visible before installing GPU AI stack
   ansible.builtin.command: nvidia-smi

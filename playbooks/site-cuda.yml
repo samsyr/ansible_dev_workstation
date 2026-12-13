@@ -44,15 +44,19 @@
       ansible.builtin.command:
         cmd: bash cuda-performance-tests/cuda-tests.sh
         chdir: "{{ playbook_dir }}/.."
-      become: false
+      become: true
+      become_user: "{{ dev_user }}"
+      environment:
+        AI_PYTHON: "{{ dev_home }}/dev/ai-sandbox/.venv/bin/python"
       when: not nvidia_cuda_reboot_required
       register: cuda_test_output
-      failed_when: false
       changed_when: false
 
     - name: Show CUDA test output
       ansible.builtin.debug:
-        msg: "{{ cuda_test_output.stdout_lines }}"
+        msg:
+          stdout: "{{ cuda_test_output.stdout_lines }}"
+          stderr: "{{ cuda_test_output.stderr_lines }}"
       when: cuda_test_output is not skipped
 
     - name: Explain how to complete NVIDIA validation
