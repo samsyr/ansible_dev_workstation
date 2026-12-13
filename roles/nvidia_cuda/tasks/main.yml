@@ -25,7 +25,45 @@
   ansible.builtin.command: nvidia-smi
   register: nvidia_cuda_nvidia_smi
   changed_when: false
-  failed_when: nvidia_cuda_validate | bool and nvidia_cuda_nvidia_smi.rc != 0
+  failed_when: false
+
+- name: Check for a pending NVIDIA kernel module update
+  when:
+    - nvidia_cuda_manage_driver | bool
+    - nvidia_cuda_nvidia_smi.rc == 18
+    - "'Driver/library version mismatch' in (nvidia_cuda_nvidia_smi.stdout ~ nvidia_cuda_nvidia_smi.stderr)"
+  block:
+    - name: Read loaded NVIDIA module version
+      ansible.builtin.command: cat /sys/module/nvidia/version
+      register: nvidia_cuda_loaded
+      changed_when: false
+      failed_when: false
+
+    - name: Read installed NVIDIA module version
+      ansible.builtin.command: modinfo -F version nvidia
+      register: nvidia_cuda_installed
+      changed_when: false
+      failed_when: false
+
+- name: Determine whether NVIDIA validation needs a reboot
+  ansible.builtin.set_fact:
+    nvidia_cuda_reboot_required: >-
+      {{ nvidia_cuda_loaded.rc | default(1) == 0
+         and nvidia_cuda_installed.rc | default(1) == 0
+         and nvidia_cuda_loaded.stdout != nvidia_cuda_installed.stdout }}
+
+- name: Report pending NVIDIA update
+  ansible.builtin.debug:
+    msg: "Driver validation deferred. Reboot after setup to load NVIDIA {{ nvidia_cuda_installed.stdout }}."
+  when: nvidia_cuda_reboot_required
+
+- name: Report NVIDIA driver validation failure
+  ansible.builtin.fail:
+    msg: "{{ nvidia_cuda_nvidia_smi.stdout }} {{ nvidia_cuda_nvidia_smi.stderr }} {{ nvidia_cuda_nvidia_smi.msg | default('') }}"
+  when:
+    - nvidia_cuda_validate | bool
+    - nvidia_cuda_nvidia_smi.rc != 0
+    - not nvidia_cuda_reboot_required
 
 - name: Show NVIDIA status
   ansible.builtin.debug:

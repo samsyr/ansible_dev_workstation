@@ -9,7 +9,7 @@ Manages the NVIDIA GPU driver and CUDA Toolkit. All installation is opt-in via v
 - Writes CUDA environment variables to `/etc/profile.d/cuda.sh` (when `install_cuda_toolkit: true`):
   - `PATH` — adds `/usr/local/cuda/bin`
   - `LD_LIBRARY_PATH` — adds `/usr/local/cuda/lib64`
-- Runs `nvidia-smi` to validate the driver; fails the play if `validate_nvidia: true` and it returns non-zero
+- Runs `nvidia-smi` to validate the driver; with `nvidia_cuda_validate: true`, failures stop the play unless a managed driver reports an NVML version mismatch and the installed kernel module differs from the loaded one. In that case, reboot and rerun `./bootstrap.sh` to complete validation and CUDA tests.
 - Runs `nvcc --version` to validate the toolkit; fails if `install_cuda_toolkit: true` and it returns non-zero
 
 ## Variables

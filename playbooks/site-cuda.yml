@@ -45,6 +45,7 @@
         cmd: bash cuda-performance-tests/cuda-tests.sh
         chdir: "{{ playbook_dir }}/.."
       become: false
+      when: not nvidia_cuda_reboot_required
       register: cuda_test_output
       failed_when: false
       changed_when: false
@@ -52,3 +53,12 @@
     - name: Show CUDA test output
       ansible.builtin.debug:
         msg: "{{ cuda_test_output.stdout_lines }}"
+      when: cuda_test_output is not skipped
+
+    - name: Explain how to complete NVIDIA validation
+      ansible.builtin.debug:
+        msg: >-
+          NVIDIA module {{ nvidia_cuda_loaded.stdout }} is loaded and
+          {{ nvidia_cuda_installed.stdout }} is installed. CUDA tests skipped.
+          Reboot and run ./bootstrap.sh again to validate the driver and run the tests.
+      when: nvidia_cuda_reboot_required
