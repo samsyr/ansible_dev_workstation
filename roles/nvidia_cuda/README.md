@@ -4,13 +4,14 @@ Manages the NVIDIA GPU driver and CUDA Toolkit. All installation is opt-in via v
 
 ## What it does
 
-- Installs the NVIDIA driver package (when `manage_nvidia_driver: true`)
-- Installs `nvidia-cuda-toolkit` via apt (when `install_cuda_toolkit: true`)
-- Writes CUDA environment variables to `/etc/profile.d/cuda.sh` (when `install_cuda_toolkit: true`):
+- Installs the NVIDIA driver package (when `nvidia_cuda_manage_driver: true`)
+- Installs `cuda-toolkit` via apt (when `nvidia_cuda_install_toolkit: true`)
+- Writes CUDA environment variables to `/etc/profile.d/cuda.sh` (when `nvidia_cuda_install_toolkit: true`):
+  - `CUDA_HOME` — sets `/usr/local/cuda`
   - `PATH` — adds `/usr/local/cuda/bin`
   - `LD_LIBRARY_PATH` — adds `/usr/local/cuda/lib64`
 - Runs `nvidia-smi` to validate the driver; with `nvidia_cuda_validate: true`, failures stop the play unless a managed driver reports an NVML version mismatch and the installed kernel module differs from the loaded one. In that case, reboot and rerun `./bootstrap.sh` to complete validation and CUDA tests.
-- Runs `nvcc --version` to validate the toolkit; fails if `install_cuda_toolkit: true` and it returns non-zero
+- Runs `nvcc --version` to validate the toolkit; fails if `nvidia_cuda_install_toolkit: true` and it returns non-zero
 
 ## Variables
 

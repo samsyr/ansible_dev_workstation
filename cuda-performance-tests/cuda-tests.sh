@@ -2,6 +2,9 @@
 
 set -euo pipefail
 
+export CUDA_HOME="${CUDA_HOME:-/usr/local/cuda}"
+export PATH="$CUDA_HOME/bin:$PATH"
+
 echo "== System =="
 lsb_release -a 2>/dev/null || cat /etc/os-release
 uname -a
@@ -19,7 +22,7 @@ echo "== Secure Boot =="
 mokutil --sb-state 2>/dev/null || echo "mokutil not installed"
 echo
 
-echo "== NVIDIA driver / NVML =="
+echo "== NVIDIA driver / NVML (CUDA Version indicates driver support) =="
 nvidia-smi || {
   echo "ERROR: nvidia-smi failed"
   exit 1
@@ -32,8 +35,11 @@ dkms status | grep -i nvidia || true
 echo
 
 echo "== CUDA compiler/toolkit =="
-command -v nvcc || echo "nvcc not found"
-nvcc --version 2>/dev/null || true
+if [[ ! -x "$CUDA_HOME/bin/nvcc" ]]; then
+  echo "ERROR: missing CUDA compiler at $CUDA_HOME/bin/nvcc" >&2
+  exit 1
+fi
+"$CUDA_HOME/bin/nvcc" --version
 echo
 
 echo "== CUDA libraries =="
@@ -47,7 +53,7 @@ echo "CUDA_HOME=${CUDA_HOME:-}"
 echo
 
 echo "== GPU query =="
-nvidia-smi --query-gpu=name,driver_version,cuda_version,pstate,power.draw,power.limit,memory.total,memory.used,utilization.gpu,temperature.gpu --format=csv || true
+nvidia-smi --query-gpu=name,driver_version,pstate,power.draw,power.limit,memory.total,memory.used,utilization.gpu,temperature.gpu --format=csv
 echo
 
 echo "== Recent NVIDIA kernel messages =="
