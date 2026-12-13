@@ -4,9 +4,9 @@
   become: true
 
   vars:
-    nvidia_cuda_manage_driver: true
-    nvidia_cuda_validate: true
-    nvidia_cuda_install_toolkit: true
+    nvidia_cuda_manage_driver: false
+    nvidia_cuda_validate: false
+    nvidia_cuda_install_toolkit: false
 
     dev_user: "sampo"
     dev_home: "/home/{{ dev_user }}"
@@ -20,6 +20,10 @@
     groovy_version: "4.0.31"
 
     cursor_path: /opt/cursor.AppImage
+
+    wallpaper_src: tiger_and_humming_bird.jpg
+    wallpaper_dest: /home/sampo/Pictures/tiger_and_humming_bird.jpg
+
 
   roles:
     - { role: base, tags: [base] }
