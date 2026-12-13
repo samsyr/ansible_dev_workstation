@@ -23,9 +23,28 @@
   environment:
     DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ getent_passwd[dev_user][1] }}/bus"
     XDG_RUNTIME_DIR: "/run/user/{{ getent_passwd[dev_user][1] }}"
-  ansible.builtin.command:
-    cmd: gsettings set org.gnome.desktop.background {{ item }} 'file://{{ wallpaper_dest }}'
-  loop:
-    - picture-uri
-    - picture-uri-dark
-  changed_when: true
+  vars:
+    wallpaper_uri: "file://{{ wallpaper_dest }}"
+  block:
+    - name: Read current GNOME wallpaper settings
+      ansible.builtin.command:
+        cmd: gsettings get org.gnome.desktop.background {{ item }}
+      loop:
+        - picture-uri
+        - picture-uri-dark
+      register: wallpaper_settings
+      changed_when: false
+      check_mode: false
+
+    - name: Update GNOME wallpaper where needed
+      ansible.builtin.command:
+        argv:
+          - gsettings
+          - set
+          - org.gnome.desktop.background
+          - "{{ item.item }}"
+          - "{{ wallpaper_uri }}"
+      loop: "{{ wallpaper_settings.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.stdout != "'" ~ wallpaper_uri ~ "'"
