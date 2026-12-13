@@ -2,57 +2,57 @@
 
 Ansible playbooks for provisioning a personal Ubuntu workstation for software development, AI/ML work, and general engineering use.
 
-Designed to be repeatable — safe to run multiple times on the same machine.
+[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [NVIDIA role](roles/nvidia_cuda/README.md)
 
-## Target environment
+## Choose an installation profile
 
-- Ubuntu 26.04
-- Local workstation
-- NVIDIA GPU (optional, RTX 5070 primary target)
+Run commands from the repository root on Ubuntu 26.04. The primary GPU target is a GeForce RTX 5070.
+
+| Entry point | Playbook | Scope |
+|---|---|---|
+| `./bootstrap.sh` | [site-cuda.yml](playbooks/site-cuda.yml) | Full workstation, NVIDIA driver, CUDA Toolkit and PyTorch GPU benchmarks |
+| `./bootstrap-without-cuda.sh` | [site.yml](playbooks/site.yml) | Workstation without driver or Toolkit installation. See the prerequisites below. |
+| Direct Ansible command | [nvidia-rtx5070-ubuntu2604.yml](playbooks/nvidia-rtx5070-ubuntu2604.yml) | Standalone NVIDIA driver, build dependencies and CUDA environment settings. Does not install the Toolkit. |
+
+## Before running
+
+- Install Ansible with `ansible-playbook` and `ansible-galaxy`. Both bootstrap scripts install the collections in [requirements.yml](requirements.yml) and run the playbook through `sudo`.
+- Check `dev_user`, `dev_home`, `git_user_name`, `git_user_email` and the wallpaper path in the selected playbook. The target user must already exist. Run from that user's GNOME session.
+- **Standard profile:** Add the following entry under `vars` in `playbooks/site.yml` before using `./bootstrap-without-cuda.sh`. The extras role requires it. Ensure the Pictures directory exists.
+
+  ```yaml
+  wallpaper_dest: "{{ dev_home }}/Pictures/tiger_and_humming_bird.jpg"
+  ```
+
+  Both profiles currently install PyTorch from the CUDA 12.8 wheel index and probe `nvidia-smi`. The standard profile warns if the probe fails. A dedicated CPU-only profile is on the [roadmap](ROADMAP.md).
 
 ## Quick start
 
-Full setup with CUDA:
+For the full CUDA workstation, run the following in Bash. With `pipefail`, the pipeline reports a bootstrap failure even when `tee` succeeds.
 
 ```bash
-./bootstrap.sh
+set -o pipefail
+./bootstrap.sh 2>&1 | tee bootstrap-1.log
 ```
 
-Setup without CUDA:
+If setup reports a pending NVIDIA module update, reboot before repeating the command. The first run defers GPU tests in that case. Use a separate log for the second run.
 
 ```bash
-./bootstrap-without-cuda.sh
+./bootstrap.sh 2>&1 | tee bootstrap-2.log
+grep -A1 'PLAY RECAP' bootstrap-{1,2}.log
 ```
 
-Both scripts install Ansible Galaxy requirements and run the appropriate playbook under `sudo`.
+Check for `failed=0` and `unreachable=0`. On an unchanged workstation, the target is also `changed=0` on the second run. Confirm the log includes `cuda available: True` and TFLOPS results. Logs are ignored by Git.
 
 ## Repository layout
 
-```
-bootstrap.sh               # Full CUDA setup entry point
-bootstrap-without-cuda.sh  # Non-CUDA setup entry point
-
-playbooks/
-  site-cuda.yml            # Full workstation + NVIDIA/CUDA
-  site.yml                 # Full workstation, no GPU assumption
-  nvidia-rtx5070-ubuntu2604.yml  # Standalone GPU driver installer
-
-roles/
-  base/           # Core apt packages, ChatGPT desktop
-  user/           # Dev dirs, git config, shell (Starship, aliases, tealdeer)
-  docker/         # Docker CE, Compose, Buildx; adds user to docker group
-  devtools/       # lazygit, VS Code, Sublime Text, Cursor IDE, tmux, httpie
-  extras/         # Spotify
-  jvm/            # SDKMAN, Java 21, Gradle, Groovy
-  nvidia_cuda/    # NVIDIA driver, CUDA Toolkit, environment, validation
-  python_ai/      # pyenv, uv, Python 3.11, AI venv (PyTorch, scikit-learn, etc.)
-  security/       # Bitwarden desktop
-  node_web/       # nvm, Node.js LTS, pnpm
-```
+- [playbooks/](playbooks/) contains the installation profiles and their variables.
+- [roles/](roles/) contains Ansible tasks grouped by component.
+- [cuda-performance-tests/](cuda-performance-tests/) contains GPU diagnostics and FP32 and FP16 benchmarks.
 
 ## Key variables
 
-Defined in `playbooks/site-cuda.yml` and `playbooks/site.yml`:
+The site playbooks define the workstation versions. Only `site-cuda.yml` runs the NVIDIA role.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -77,54 +77,64 @@ Defined in `playbooks/site-cuda.yml` and `playbooks/site.yml`:
 
 **devtools** — installs `tmux`, `httpie`, `lazygit`, VS Code (snap, classic), VS Code extensions (GitHub Copilot, Claude Dev), Sublime Text, and Cursor IDE (AppImage downloaded from the Cursor API).
 
-**extras** — installs Spotify via snap.
+**extras** — installs Spotify and sets the GNOME light and dark wallpapers only when their URIs differ.
 
 **jvm** — installs SDKMAN for the user and uses it to install Java, Gradle, and Groovy at the pinned versions.
 
 **nvidia_cuda** — conditionally installs the NVIDIA driver and CUDA Toolkit, writes CUDA env vars to `/etc/profile.d/cuda.sh`, and validates the install with `nvidia-smi` and `nvcc`.
 
-**python_ai** — installs pyenv and uv for the user, installs Python 3.11, creates an AI sandbox venv at `~/dev/ai-sandbox`, and installs PyTorch (CUDA 12.8 wheel), ultralytics, scikit-learn, opencv, numpy, pandas, matplotlib, and JupyterLab.
+**python_ai** — installs pyenv and uv for the user, installs Python 3.11, creates an AI sandbox venv at `~/dev/ai-sandbox/.venv`, and installs PyTorch (CUDA 12.8 wheel), ultralytics, scikit-learn, opencv, numpy, pandas, matplotlib, and JupyterLab.
 
 **security** — installs Bitwarden desktop via snap.
 
 **node_web** — installs nvm for the user, installs Node.js LTS, and installs pnpm globally.
 
+**media** — installs multimedia applications and codecs, replaces the OBS snap with the PPA package and configures v4l2loopback. The role verifies the OBS signing key fingerprint, installs a binary keyring and switches the APT source before removing the old ASCII key.
+
+## Version selection
+
+The CUDA profile requests `nvidia-driver-595-open` and the unversioned `cuda-toolkit` package. Both use `state: present`. APT selects available candidates on first installation. Rerunning the playbook does not request an upgrade of installed packages.
+
+The AI role checks the installation marker and imports PyTorch before skipping package installation. The cu128 wheel index selects the CUDA build family. The PyTorch release is unpinned. See the [tested configuration](CHANGELOG.md#verification) for the driver, Toolkit and PyTorch versions observed together.
+
 ## Running individual parts
 
-Override variables at the command line:
+Install the Galaxy requirements first if you have not run either bootstrap script. The standalone driver playbook targets the inventory name `workstation`. Use a local connection to provision this machine.
 
 ```bash
-# Install only the GPU driver, skip everything else
-sudo ansible-playbook playbooks/nvidia-rtx5070-ubuntu2604.yml
+ansible-galaxy collection install -r requirements.yml
+sudo ansible-playbook -i workstation, -c local playbooks/nvidia-rtx5070-ubuntu2604.yml
+```
 
-# Run full playbook but skip NVIDIA driver install
-sudo ansible-playbook playbooks/site-cuda.yml -e nvidia_cuda_manage_driver=false
+The standard playbook supports role tags. For example, to run just the media role on an existing workstation, use the following command.
 
-# Run full playbook but skip CUDA Toolkit
-sudo ansible-playbook playbooks/site-cuda.yml -e nvidia_cuda_install_toolkit=false
+```bash
+sudo ansible-playbook -i localhost, -c local playbooks/site.yml --tags media
+```
+
+To keep an existing driver or Toolkit installation, choose the relevant override. The CUDA profile still runs the GPU benchmarks and requires a working driver and compiler.
+
+```bash
+sudo ansible-playbook -i localhost, -c local playbooks/site-cuda.yml -e '{"nvidia_cuda_manage_driver": false}'
+sudo ansible-playbook -i localhost, -c local playbooks/site-cuda.yml -e '{"nvidia_cuda_install_toolkit": false}'
 ```
 
 ## Validation
 
+Run the GPU checks as the target user. The benchmark script defaults to `~/dev/ai-sandbox/.venv/bin/python`. Set `AI_PYTHON` to override the interpreter.
+
 ```bash
-# GPU
 nvidia-smi
-nvcc --version
+/usr/local/cuda/bin/nvcc --version
+bash cuda-performance-tests/cuda-tests.sh
+```
 
-# Python + GPU
-python - <<'PY'
-import torch
-print("torch:", torch.__version__)
-print("cuda:", torch.cuda.is_available())
-print("gpu:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else None)
-PY
+The driver reports its CUDA support level, `nvcc` reports the installed Toolkit version and `torch.version.cuda` identifies the PyTorch build. These values can differ.
 
-# Docker
+After logging out and back in for Docker group membership and shell settings, check the other tools.
+
+```bash
 docker run --rm hello-world
-
-# Node
 node --version && npm --version
-
-# Java
 java --version
 ```
