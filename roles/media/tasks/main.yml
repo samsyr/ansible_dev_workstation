@@ -34,21 +34,76 @@
     state: directory
     mode: "0755"
 
-- name: Fetch OBS Studio PPA signing key
-  ansible.builtin.get_url:
-    url: "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xBC7345F522079769F5BBE987EFC71127F425E228&options=mr"
-    dest: /etc/apt/keyrings/obs-studio.asc
-    mode: "0644"
-    force: false
+- name: Manage OBS Studio PPA signing key
+  # Temporary validation also runs in check mode. Only the final copy persists.
+  check_mode: false
+  vars:
+    obs_fingerprint: BC7345F522079769F5BBE987EFC71127F425E228
+  block:
+    - name: Create private workspace for OBS key validation
+      ansible.builtin.tempfile:
+        state: directory
+      register: obs_key_tmp
+      changed_when: false
 
-- name: Add OBS Studio PPA
+    - name: Download OBS Studio key into temporary storage
+      ansible.builtin.get_url:
+        url: "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x{{ obs_fingerprint }}&options=mr"
+        dest: "{{ obs_key_tmp.path }}/key.asc"
+        mode: "0600"
+      changed_when: false
+
+    - name: Decode OBS key and read primary fingerprints
+      ansible.builtin.shell: |
+        set -eo pipefail
+        gpg --batch --dearmor --output key.gpg key.asc
+        gpg --batch --with-colons --show-keys key.gpg |
+          awk -F: '$1 == "pub" { primary = 1 } $1 == "fpr" && primary { print $10; primary = 0 }'
+      args:
+        chdir: "{{ obs_key_tmp.path }}"
+        executable: /bin/bash
+      environment:
+        GNUPGHOME: "{{ obs_key_tmp.path }}"
+      register: obs_key_info
+      changed_when: false
+
+    - name: Require exactly the expected OBS primary key
+      ansible.builtin.assert:
+        that: obs_key_info.stdout_lines == [obs_fingerprint]
+        fail_msg: "Unexpected OBS signing key fingerprints {{ obs_key_info.stdout_lines }}"
+
+    - name: Install verified binary OBS keyring
+      check_mode: "{{ ansible_check_mode }}"
+      ansible.builtin.copy:
+        remote_src: true
+        src: "{{ obs_key_tmp.path }}/key.gpg"
+        dest: /etc/apt/keyrings/obs-studio.gpg
+        owner: root
+        group: root
+        mode: "0644"
+  always:
+    - name: Clean up temporary OBS key files
+      ansible.builtin.file:
+        path: "{{ obs_key_tmp.path }}"
+        state: absent
+      when: obs_key_tmp.path is defined
+      changed_when: false
+
+- name: Point OBS Studio PPA at the binary keyring
   vars:
     obs_release: "{{ ansible_facts['distribution_release'] }}"
     obs_ppa: "https://ppa.launchpadcontent.net/obsproject/obs-studio/ubuntu"
-  ansible.builtin.apt_repository:
-    repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/obs-studio.asc] {{ obs_ppa }} {{ obs_release }} main"
-    state: present
-    filename: obs-studio
+  ansible.builtin.lineinfile:
+    path: /etc/apt/sources.list.d/obs-studio.list
+    regexp: '^deb\s+.*https://ppa\.launchpadcontent\.net/obsproject/obs-studio/ubuntu/?\s+'
+    line: "deb [arch=amd64 signed-by=/etc/apt/keyrings/obs-studio.gpg] {{ obs_ppa }} {{ obs_release }} main"
+    create: true
+    mode: "0644"
+
+- name: Remove obsolete ASCII OBS key after switching the repository
+  ansible.builtin.file:
+    path: /etc/apt/keyrings/obs-studio.asc
+    state: absent
 
 - name: Install OBS Studio and v4l2loopback
   ansible.builtin.apt:
