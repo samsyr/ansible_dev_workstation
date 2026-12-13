@@ -21,8 +21,8 @@
   become: true
   become_user: "{{ dev_user }}"
   environment:
-    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ getent_passwd[dev_user][1] }}/bus"
-    XDG_RUNTIME_DIR: "/run/user/{{ getent_passwd[dev_user][1] }}"
+    DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['getent_passwd'][dev_user][1] }}/bus"
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['getent_passwd'][dev_user][1] }}"
   vars:
     wallpaper_uri: "file://{{ wallpaper_dest }}"
   block:
